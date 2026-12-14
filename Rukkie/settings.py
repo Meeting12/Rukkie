@@ -279,7 +279,10 @@ else:
     SECURE_CROSS_ORIGIN_OPENER_POLICY = 'unsafe-none'
 
 X_FRAME_OPTIONS = 'DENY'
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_DOMAIN = None
 
 # Content Security Policy value is injected by middleware
 

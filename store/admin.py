@@ -1124,7 +1124,8 @@ class CartItemInline(admin.TabularInline):
 
 @admin.register(Cart)
 class CartAdmin(admin.ModelAdmin):
-	list_display = ('id', 'user', 'session_key', 'created_at', 'updated_at')
+	list_display = ('id', 'user', 'created_at', 'updated_at')
+	exclude = ('session_key',)
 	inlines = [CartItemInline]
 
 

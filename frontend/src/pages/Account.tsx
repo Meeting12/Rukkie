@@ -218,6 +218,14 @@ const Account = () => {
     }
   };
 
+  const handleLogout = async () => {
+    if (await logout()) {
+      toast.success('Logged out');
+    } else {
+      toast.error('Logout could not be confirmed. Please try again.');
+    }
+  };
+
   const parseApiErrorMessage = (raw: string) => {
     try {
       const parsed = JSON.parse(raw);
@@ -872,7 +880,7 @@ const Account = () => {
                 </button>
               ))}
               <button
-                onClick={async () => { await logout(); toast.success('Logged out'); }}
+                onClick={handleLogout}
                 className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-destructive hover:bg-destructive/10 transition-colors"
               >
                 <LogOut className="h-5 w-5" />
@@ -894,7 +902,7 @@ const Account = () => {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={async () => { await logout(); toast.success("Logged out"); }}
+                  onClick={handleLogout}
                   className="text-destructive border-destructive/30 hover:bg-destructive/10"
                 >
                   <LogOut className="h-4 w-4 mr-2" />

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { getCSRFToken } from '@/lib/api';
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -7,7 +8,7 @@ interface AuthState {
   lastError?: string | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<boolean>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
   refreshAuth: (options?: { silent?: boolean }) => Promise<void>;
 }
 
@@ -19,12 +20,14 @@ export const useAuth = () => {
   return ctx;
 };
 
-const getCookie = (name: string) => {
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()!.split(';').shift()!;
-  return null;
-};
+async function getAuthCSRFToken() {
+  const existing = getCSRFToken();
+  if (existing) return existing;
+  await axios.get('/api/auth/status/', { withCredentials: true });
+  const token = getCSRFToken();
+  if (!token) throw new Error('Could not start a secure session. Check that cookies are enabled.');
+  return token;
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const AUTH_RECHECK_ON_FOCUS_MS = 10 * 60 * 1000;
@@ -83,11 +86,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (username: string, password: string) => {
     setLastError(null);
     try {
-      const csrftoken = getCookie('csrftoken');
+      const csrftoken = await getAuthCSRFToken();
       const resp = await axios.post(
         '/api/auth/login/',
         { username, password },
-        { withCredentials: true, headers: { 'X-CSRFToken': csrftoken || '' } }
+        { withCredentials: true, headers: { 'X-CSRFToken': csrftoken } }
       );
       if (resp.data.ok) {
         setAuthenticated(true);
@@ -103,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (apiError === 'invalid_credentials') {
         setLastError('Invalid credentials');
       } else {
-        setLastError(e?.response?.data?.detail || 'Login failed');
+        setLastError(e?.response?.data?.detail || e?.message || 'Login failed');
       }
     }
     return false;
@@ -111,14 +114,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
-      const csrftoken = getCookie('csrftoken');
-      await axios.post('/api/auth/logout/', {}, { withCredentials: true, headers: { 'X-CSRFToken': csrftoken || '' } });
-    } catch (e) {
-      // ignore
+      const csrftoken = await getAuthCSRFToken();
+      const response = await axios.post('/api/auth/logout/', {}, { withCredentials: true, headers: { 'X-CSRFToken': csrftoken } });
+      if (response.data?.ok !== true) return false;
+    } catch {
+      return false;
     }
     setAuthenticated(false);
     setUsername(null);
     lastCheckedAtRef.current = Date.now();
+    return true;
   };
 
   return (

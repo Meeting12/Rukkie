@@ -23,7 +23,7 @@ import paypalrestsdk
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import AnonymousUser
 from rest_framework.permissions import IsAuthenticated
-from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.core.cache import cache
@@ -1082,29 +1082,19 @@ def _get_or_create_cart(request):
     if cart_id:
         cart = Cart.objects.filter(id=cart_id).first()
         if cart:
-            updated_fields = []
             if request.user.is_authenticated and cart.user_id != request.user.id:
                 cart.user = request.user
-                updated_fields.append('user')
-            if not cart.session_key and session.session_key:
-                cart.session_key = session.session_key
-                updated_fields.append('session_key')
-            if updated_fields:
-                cart.save(update_fields=updated_fields)
+                cart.save(update_fields=['user'])
             return cart
 
     if request.user.is_authenticated:
         existing_user_cart = Cart.objects.filter(user=request.user).order_by('-updated_at').first()
         if existing_user_cart:
-            if not existing_user_cart.session_key and session.session_key:
-                existing_user_cart.session_key = session.session_key
-                existing_user_cart.save(update_fields=['session_key'])
             session['cart_id'] = existing_user_cart.id
             session.save()
             return existing_user_cart
 
     cart = Cart.objects.create(
-        session_key=session.session_key,
         user=request.user if request.user.is_authenticated else None,
     )
     session['cart_id'] = cart.id
@@ -3328,6 +3318,7 @@ def auth_status(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@csrf_protect
 def login_view(request):
     username = request.data.get('username')
     throttle_identifier = (str(username or '').strip().lower() or 'unknown')[:120]
@@ -3372,6 +3363,7 @@ def login_view(request):
 
 
 @api_view(['POST'])
+@csrf_protect
 def logout_view(request):
     user_id = request.user.id if getattr(request.user, 'is_authenticated', False) else None
     username = request.user.username if getattr(request.user, 'is_authenticated', False) else 'anonymous'

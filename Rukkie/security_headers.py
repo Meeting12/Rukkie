@@ -1,5 +1,15 @@
 import logging
 
+from django.conf import settings
+from django.utils.cache import patch_vary_headers
+
+
+PRIVATE_PATHS = (
+    '/admin', '/account', '/cart', '/wishlist', '/checkout', '/order/success', '/order-tracking', '/pay',
+    '/api/auth', '/api/account', '/api/cart', '/api/wishlist', '/api/checkout', '/api/orders',
+    '/api/payments', '/api/paypal', '/api/payment-links',
+)
+
 
 class OmitPaymentLinkPath(logging.Filter):
     def filter(self, record):
@@ -18,9 +28,17 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        if request.path.startswith(('/pay/', '/api/payment-links/')):
-            response['Referrer-Policy'] = 'no-referrer'
+        path = request.path_info.lower()
+        if (
+            any(path == route or path.startswith(f'{route}/') for route in PRIVATE_PATHS)
+            or (path == '/' and 'payment' in request.GET)
+            or settings.SESSION_COOKIE_NAME in response.cookies
+            or settings.CSRF_COOKIE_NAME in response.cookies
+        ):
             response['Cache-Control'] = 'private, no-store'
+            patch_vary_headers(response, ('Cookie',))
+        if path.startswith(('/pay/', '/api/payment-links/')):
+            response['Referrer-Policy'] = 'no-referrer'
             response['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
         # X-Content-Type-Options
         response.setdefault('X-Content-Type-Options', 'nosniff')
@@ -30,7 +48,6 @@ class SecurityHeadersMiddleware:
         response.setdefault('Cross-Origin-Resource-Policy', 'same-origin')
         # Referrer-Policy
         try:
-            from django.conf import settings
             ref_policy = getattr(settings, 'REFERRER_POLICY', 'same-origin')
             response.setdefault('Referrer-Policy', ref_policy)
             perm = getattr(settings, 'PERMISSIONS_POLICY', None)

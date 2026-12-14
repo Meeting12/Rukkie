@@ -21,12 +21,18 @@ def _env_float(name: str, default: float = 0.0) -> float:
         return default
 
 
-def _exclude_payment_link_requests(event, hint):
+def _scrub_request_data(event, hint):
     request = event.get('request') or {}
     route = str(event.get('transaction') or '')
     url = str(request.get('url') or '')
     if any(path in url or path in route for path in ('/pay/', '/api/payment-links/')):
         return None
+    request.pop('cookies', None)
+    if isinstance(request.get('headers'), dict):
+        request['headers'] = {
+            name: value for name, value in request['headers'].items()
+            if name.lower() not in ('cookie', 'set-cookie')
+        }
     if '/api/payments/webhook/flutterwave/' in url:
         request.pop('data', None)
     return event
@@ -58,8 +64,8 @@ def init_sentry(*, debug: bool = False) -> bool:
         environment=environment,
         release=release,
         send_default_pii=send_default_pii,
-        before_send=_exclude_payment_link_requests,
-        before_send_transaction=_exclude_payment_link_requests,
+        before_send=_scrub_request_data,
+        before_send_transaction=_scrub_request_data,
         traces_sample_rate=traces_sample_rate,
         profiles_sample_rate=profiles_sample_rate,
         integrations=[

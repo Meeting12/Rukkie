@@ -352,7 +352,7 @@ class CartSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Cart
-        fields = ['id', 'user', 'session_key', 'items', 'total']
+        fields = ['id', 'user', 'items', 'total']
 
 
 class ShippingMethodSerializer(serializers.ModelSerializer):
