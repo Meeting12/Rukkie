@@ -1,5 +1,6 @@
 import logging
 import re
+from urllib.parse import unquote
 
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseNotFound
@@ -13,6 +14,10 @@ class RequestHardeningMiddleware:
     """
 
     ALLOWED_METHODS = {'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'}
+    PRIVATE_PROBE_PATH = re.compile(
+        r'(^|/)\.(?!well-known(?:/|$))[^/]+|^/+(?:actuator|debug/vars|server-status)(?:/|$)',
+        re.IGNORECASE,
+    )
     PROBE_PATTERNS = [
         re.compile(r'\.php($|/)', re.IGNORECASE),
         re.compile(r'wp-admin|wp-login|xmlrpc\.php', re.IGNORECASE),
@@ -39,14 +44,17 @@ class RequestHardeningMiddleware:
 
         raw_path = request.path or ''
         query_string = request.META.get('QUERY_STRING', '')
-        attack_surface = f'{raw_path}?{query_string}'
+        probe_path = unquote(raw_path).replace('\\', '/')
 
-        for pattern in self.PROBE_PATTERNS:
-            if pattern.search(attack_surface):
-                logger.warning('security.blocked probe path=%s ip=%s', raw_path, request.META.get('REMOTE_ADDR'))
-                return HttpResponseNotFound()
+        if self.PRIVATE_PROBE_PATH.search(probe_path) or any(
+            pattern.search(probe_path) or pattern.search(query_string) for pattern in self.PROBE_PATTERNS
+        ):
+            logger.warning('security.blocked probe path=%s ip=%s', raw_path, request.META.get('REMOTE_ADDR'))
+            response = HttpResponseNotFound()
+            response['Cache-Control'] = 'no-store'
+            return response
 
-        if '%00' in attack_surface or '\x00' in attack_surface:
+        if '\x00' in probe_path or '%00' in query_string or '\x00' in query_string:
             logger.warning('security.blocked null-byte path=%s ip=%s', raw_path, request.META.get('REMOTE_ADDR'))
             return HttpResponse(status=400)
 

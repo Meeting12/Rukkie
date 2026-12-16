@@ -19,6 +19,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import HttpResponse
 from django.urls import path, include, re_path
+from django.views.decorators.cache import cache_control
 from django.views.generic import TemplateView
 from django.views.generic.base import RedirectView
 from store.payment_link_views import payment_page
@@ -27,6 +28,9 @@ import os
 
 def robots_txt(request):
     return HttpResponse('User-agent: *\nDisallow: /admin/\n', content_type='text/plain; charset=utf-8')
+
+
+storefront = cache_control(no_cache=True)(TemplateView.as_view(template_name='index.html'))
 
 
 urlpatterns = [
@@ -39,7 +43,7 @@ urlpatterns = [
     path('pay/<str:token>', payment_page, name='payment-link-page'),
     path('robots.txt', robots_txt, name='robots-txt'),
     # Serve the SPA entry point for the root
-    path('', TemplateView.as_view(template_name='index.html'), name='home'),
+    path('', storefront, name='home'),
 ]
 
 SERVE_MEDIA = settings.DEBUG or os.environ.get('SERVE_MEDIA', '').strip().lower() in ('1', 'true', 'yes', 'on')
@@ -50,6 +54,6 @@ if SERVE_MEDIA:
 urlpatterns += [
     re_path(
         r'^(?!api/|admin/|admin$|media/|static/).*$', 
-        TemplateView.as_view(template_name='index.html')
+        storefront,
     ),
 ]
